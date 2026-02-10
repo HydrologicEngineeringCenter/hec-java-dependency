@@ -33,7 +33,7 @@ java {
 
 run {
     doFirst {
-        println "Running with args: ${args}"
+        println "gradle: Running with args: ${args}"
     }
 }
 

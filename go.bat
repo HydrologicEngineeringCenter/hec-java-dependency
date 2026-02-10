@@ -14,20 +14,35 @@ set MV_MODULES=C:\bin\HEC-MetVue-3.4.1\metvue\modules
 set MV_JAR=%MV_MODULES%\ext\mil.army.usace.hec.metvue.MetVueJars
 set MV_GUI=%MV_MODULES%\mil-army-usace-hec-metvue-MetVueGui.jar
 
-set CP="%MV_JAR%\mil-army-usace-hec\*;%MV_JAR%\mil-army-usace-hec-map\hec-osmmap.jar;%MV_JAR%\mil-army-usace-hec-nf-framework\nf-framework-core.jar;%MV_JAR%\com-rma-paint\*;%MV_GUI%;%MV_MODULES%\*"
+set MV_CP="%MV_JAR%\mil-army-usace-hec\*;%MV_JAR%\mil-army-usace-hec-map\hec-osmmap.jar;%MV_JAR%\mil-army-usace-hec-nf-framework\nf-framework-core.jar;%MV_JAR%\com-rma-paint\*;%MV_GUI%;%MV_MODULES%\*"
 
-echo MetVue Classpath: %CP%
-call gradlew.bat run --args="--column metvue --output-file=%REPORT_CSV% --reference-jar %MV_JAR%\mil-army-usace-hec\hec-monolith.jar --filter hec-monolith --classpath %CP%  %MV_GUI% %MV_MODULES%\*"
+echo MetVue Classpath: %MV_CP%
+call gradlew.bat run --args="--column metvue --output-file=%REPORT_CSV% --reference-jar %MV_JAR%\mil-army-usace-hec\hec-monolith.jar --filter hec-monolith --classpath %MV_CP%  %MV_GUI% %MV_MODULES%\*"
 
 :RTS
+:: C:\bin\HEC-RTS-3.6.0.35-Alpha\shared\jar
 SET VER=3.6.0.35-Alpha
 set CWMS=C:\bin\HEC-RTS-%VER%
 set CWMS_SHARED=%CWMS%\shared\jar
 
-call :find_jar %CWMS_SHARED% "hec-monolith-*.jar" REF_JAR
+call :create_classpath "%CWMS_SHARED%" "*.jar" RTS_JAR
+call :create_classpath "%CWMS_SHARED%\ext" "*.jar" RTS_EXT
+call :create_classpath "%CWMS_SHARED%\sys" "*.jar" RTS_SYS
+call :create_classpath "%CWMS%\HEC-RTS\jar\ext" "*.jar" CAVI
 
-call gradlew.bat run --args="--column rts-app --output-file=%REPORT_CSV% --reference-jar !REF_JAR! --filter hec-monolith --classpath %CWMS_SHARED%\*;%CWMS_SHARED%\ext\*;%CWMS_SHARED%\sys\*;%CWMS%\CAVI\jar\ext\*;%CWMS%\HEC-HMS\lib\hms-command-1.1.jar %CWMS_SHARED%\RTS-Application-%VER%.jar %CWMS_SHARED%\*.jar"
-@echo off
+echo CAVI Classpath: !CAVI!
+set HMS=%CWMS%\HEC-HMS\lib\hms-command-1.1.jar
+
+set RTS_CP=!RTS_JAR!;!RTS_EXT!;!RTS_SYS!;!CAVI!;!HMS!
+
+::call :find_jar %CWMS_SHARED% "hec-monolith-7*.jar" REF_JAR
+set REF_JAR=%CWMS_SHARED%\hec-monolith-7.0.4.jar
+call :find_jar %CWMS_SHARED% "*.jar" RTS_JARS
+
+pause
+call gradlew.bat run --args="--column rts-app --output-file=%REPORT_CSV% --reference-jar !REF_JAR! --filter hec-monolith --classpath %RTS_CP% %CWMS_SHARED%\RTS-Application-%VER%.jar %REF_JAR%"
+
+
 
 :FIA
 
@@ -102,7 +117,7 @@ for %%f in ("%CP_DIR%\%FILTER%") do (
 )
 
 :: Set the return variable (using the name passed in %3) to the final classpath value
-set "%RETURN_VAR%=%CP%"
+set "%RETURN_VAR%=!CP!"
 
 :: Return from the subroutine
 goto :eof
