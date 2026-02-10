@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.Comparator;
 import java.util.List;
 
 import tech.tablesaw.api.IntColumn;
@@ -50,45 +49,27 @@ public class DependencyHunter {
     }
 
     public void saveAsCsv() {
-        dataTable.write().csv(resultsFileName);
-
-        // List<String> columnNames = dataTable.columnNames();
-        // int jarsIndex = columnNames.indexOf(JARS);
-        // if (jarsIndex >= 0 && jarsIndex < columnNames.size() - 1) {
-        //     List<String> sortColumns = columnNames.subList(jarsIndex + 1, columnNames.size());
-        //     dataTable.sortOn(descendingWithMissingLast(sortColumns)).write().csv(resultsFileName);
-        // } else {
-        //     dataTable.write().csv(resultsFileName);
-        // }
-    }
-
-    /**
-     * sorts descending with missing values at the bottom (like Excel).
-     */
-    private Comparator<Row> descendingWithMissingLast(List<String> sortColumns) {
-        return (row1, row2) -> {
-            for (String colName : sortColumns) {
+        List<String> columnNames = dataTable.columnNames();
+        int jarsIndex = columnNames.indexOf(JARS);
+        if (jarsIndex >= 0 && jarsIndex < columnNames.size() - 1) {
+            List<String> sortCols = columnNames.subList(jarsIndex + 1, columnNames.size());
+            for (String colName : sortCols) {
                 IntColumn col = dataTable.intColumn(colName);
-                boolean missing1 = col.isMissing(row1.getRowNumber());
-                boolean missing2 = col.isMissing(row2.getRowNumber());
-
-                if (missing1 && missing2) continue;
-                if (missing1) return 1;  // missing goes to bottom
-                if (missing2) return -1; // missing goes to bottom
-
-                int val1 = col.getInt(row1.getRowNumber());
-                int val2 = col.getInt(row2.getRowNumber());
-                int cmp = Integer.compare(val2, val1); // descending
-                if (cmp != 0) return cmp;
+                for (int r = 0; r < col.size(); r++) {
+                    if (col.isMissing(r)) col.set(r, 0);
+                }
             }
-            return 0;
-        };
+            String[] descending = sortCols.stream().map(c -> "-" + c).toArray(String[]::new);
+            dataTable.sortOn(descending).write().csv(resultsFileName);
+        } else {
+            dataTable.write().csv(resultsFileName);
+        }
     }
 
     protected void addReferences(String classPath, String resultsColumn, String[] jarToAnalyze, String filter){
 
         if (!dataTable.columnNames().contains(resultsColumn)) {
-            dataTable.addColumns(IntColumn.create(resultsColumn));
+            dataTable.addColumns(IntColumn.create(resultsColumn, new int[dataTable.rowCount()]));
         }
 
         try {

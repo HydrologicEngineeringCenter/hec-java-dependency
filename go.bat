@@ -4,10 +4,11 @@ setlocal enabledelayedexpansion
 set REPORT_CSV=c:\tmp\monolith-study.csv
 if exist %REPORT_CSV% del %REPORT_CSV%
 
-:: DssVue
-call gradlew.bat run --args="--column dssvue --output-file=%REPORT_CSV% --reference-jar C:\bin\HEC-DSSVue-4.0.9\jar\hec-monolith-7.0.4.jar --filter hec-monolith --classpath C:\bin\HEC-DSSVue-4.0.9\jar\*;C:\bin\HEC-DSSVue-4.0.9\jar\ext\* C:\bin\HEC-DSSVue-4.0.9\jar\dssgui-4.0.9.jar C:\bin\HEC-DSSVue-4.0.9\jar\ext\*.jar"
+:DssVue
+call :find_jar "C:\bin\HEC-DSSVue-4.0.9\jar" "hec-monolith-*.jar" REF_JAR
+call gradlew.bat run --args="--column dssvue --output-file=%REPORT_CSV% --reference-jar !REF_JAR! --filter hec-monolith --classpath C:\bin\HEC-DSSVue-4.0.9\jar\*;C:\bin\HEC-DSSVue-4.0.9\jar\ext\* C:\bin\HEC-DSSVue-4.0.9\jar\dssgui-4.0.9.jar C:\bin\HEC-DSSVue-4.0.9\jar\ext\*.jar"
 
-:: MetVue
+:MetVue
 
 set MV_MODULES=C:\bin\HEC-MetVue-3.4.1\metvue\modules
 set MV_JAR=%MV_MODULES%\ext\mil.army.usace.hec.metvue.MetVueJars
@@ -18,22 +19,26 @@ set CP="%MV_JAR%\mil-army-usace-hec\*;%MV_JAR%\mil-army-usace-hec-map\hec-osmmap
 echo MetVue Classpath: %CP%
 call gradlew.bat run --args="--column metvue --output-file=%REPORT_CSV% --reference-jar %MV_JAR%\mil-army-usace-hec\hec-monolith.jar --filter hec-monolith --classpath %CP%  %MV_GUI% %MV_MODULES%\*"
 
-:: RTS
+:RTS
+SET VER=3.6.0.35-Alpha
+set CWMS=C:\bin\HEC-RTS-%VER%
+set CWMS_SHARED=%CWMS%\shared\jar
 
-set CWMS_SHARED="C:\bin\CWMS-3.5.0\shared\jar"
-set CWMS="C:\bin\CWMS-3.5.0\"
+call :find_jar %CWMS_SHARED% "hec-monolith-*.jar" REF_JAR
 
-call gradlew.bat run --args="--column rts-app --output-file=%REPORT_CSV% --reference-jar %CWMS_SHARED%\hec-monolith-6.0.0-rc03.jar --filter hec-monolith --classpath %CWMS_SHARED%\*;%CWMS_SHARED%\ext\*;%CWMS_SHARED%\sys\*;%CWMS%\CAVI\jar\ext\*;%CWMS%\HEC-HMS\lib\hms-command-1.1.jar %CWMS_SHARED%\RTS-Application-3.5.0.jar %CWMS_SHARED%\*.jar"
+call gradlew.bat run --args="--column rts-app --output-file=%REPORT_CSV% --reference-jar !REF_JAR! --filter hec-monolith --classpath %CWMS_SHARED%\*;%CWMS_SHARED%\ext\*;%CWMS_SHARED%\sys\*;%CWMS%\CAVI\jar\ext\*;%CWMS%\HEC-HMS\lib\hms-command-1.1.jar %CWMS_SHARED%\RTS-Application-%VER%.jar %CWMS_SHARED%\*.jar"
+@echo off
+
+:FIA
+
+set FIA_JAR=C:\project\hec-fia\FIA-Install\build\installer\jar
+call :find_jar %FIA_JAR%\system "hec-monolith-*.jar" REF_JAR
+call :find_jar %FIA_JAR%\ "fia-nf-*.jar" FIA_APP
+
+call gradlew.bat run --args="--column fia --output-file=%REPORT_CSV% --reference-jar !REF_JAR! --filter hec-monolith --classpath %FIA_JAR%\*;%FIA_JAR%\system\*  %FIA_APP%"
 
 
-::  FIA
-
-set FIA_JAR=C:\bin\HEC-FIA-3.4.1\jar
-call gradlew.bat run --args="--column fia --output-file=%REPORT_CSV% --reference-jar %FIA_JAR%\hec-monolith-4.0.1.jar --filter hec-monolith --classpath %FIA_JAR%\*;%FIA_JAR%\system\*  %FIA_JAR%\fia-nf-3.4.1.jar"
-
-
-
-:: ResSim
+:ResSim
 set RESSIM_JAR="C:\bin\HEC-ResSim-4.0\jar"
 call :create_classpath %RESSIM_JAR% "hec-*.jar" HEC
 call :create_classpath %RESSIM_JAR% "dss*.jar" DSS
@@ -42,25 +47,42 @@ call :create_classpath %RESSIM_JAR% "ResSim*.jar" RSS
 set CP=!HEC!;!DSS!;!CWMS!;!RSS!
 
 
-call gradlew.bat run --args="--column ressim --output-file=%REPORT_CSV% --reference-jar %RESSIM_JAR%\hec-monolith-6.2.0.jar --filter hec-monolith --classpath %CP%  %RESSIM_JAR%\ResSimApp-4.0.1.jar"
+call :find_jar %RESSIM_JAR% "hec-monolith-*.jar" REF_JAR
+call gradlew.bat run --args="--column ressim --output-file=%REPORT_CSV% --reference-jar !REF_JAR! --filter hec-monolith --classpath %CP%  %RESSIM_JAR%\ResSimApp-4.0.1.jar"
 
 
 :: OpenDCS
-call gradlew.bat run --args="--column opendcs --output-file=%REPORT_CSV% --reference-jar C:\bin\opendcs-7.0.16-RC15\dep\hec-monolith-2.0.2.jar --filter hec-monolith --classpath C:\bin\opendcs-7.0.16-RC15\bin\opendcs.jar;C:\bin\opendcs-7.0.16-RC15\dep\* C:\bin\opendcs-7.0.16-RC15\bin\*.jar" 
+set DCS_DIR="C:\bin\opendcs-7.0.16"
+call :find_jar "%DCS_DIR%\dep" "hec-monolith-*.jar" REF_JAR
+call gradlew.bat run --args="--column opendcs --output-file=%REPORT_CSV% --reference-jar !REF_JAR! --filter hec-monolith --classpath %DCS_DIR%\bin\opendcs.jar;%DCS_DIR%\dep\* %DCS_DIR%\bin\*.jar" 
+
 
 :: HMS
-call gradlew.bat run --args="--column hms --output-file=%REPORT_CSV% --reference-jar C:\bin\HEC-HMS-4.13\lib\hec-monolith-3.3.28.jar --filter hec-monolith --classpath C:\bin\HEC-HMS-4.13\lib\*;C:\bin\HEC-HMS-4.13\hms.jar C:\bin\HEC-HMS-4.13\hms.jar"
+call :find_jar "C:\bin\HEC-HMS-4.13\lib" "hec-monolith-*.jar" REF_JAR
+call gradlew.bat run --args="--column hms --output-file=%REPORT_CSV% --reference-jar !REF_JAR! --filter hec-monolith --classpath C:\bin\HEC-HMS-4.13\lib\*;C:\bin\HEC-HMS-4.13\hms.jar C:\bin\HEC-HMS-4.13\hms.jar"
 
 
 :: SSP
 call :create_classpath "c:\bin\HEC-SSP-2.3.1-beta.1\lib" "hec-*.jar" CP
 set CP=C:\bin\HEC-SSP-2.3.1-beta.1\lib\ssp.jar;!CP!
 
-call gradlew.bat run --args="--column ssp --output-file=%REPORT_CSV% --reference-jar C:\bin\HEC-SSP-2.3.1-beta.1\lib\hec-monolith-3.3.23.jar --filter hec-monolith --classpath %CP% C:\bin\HEC-SSP-2.3.1-beta.1\lib\ssp.jar"
+call :find_jar "C:\bin\HEC-SSP-2.3.1-beta.1\lib" "hec-monolith-*.jar" REF_JAR
+call gradlew.bat run --args="--column ssp --output-file=%REPORT_CSV% --reference-jar !REF_JAR! --filter hec-monolith --classpath %CP% C:\bin\HEC-SSP-2.3.1-beta.1\lib\ssp.jar"
 
 
 
 
+goto :eof
+
+:find_jar
+:: %1 is the directory to search
+:: %2 is the pattern (e.g. "hec-monolith-*.jar")
+:: %3 is the name of the variable to store the result
+set "FJ_DIR=%~1"
+set "FJ_PATTERN=%~2"
+set "FJ_RETURN=%~3"
+set "%FJ_RETURN%="
+for %%f in ("%FJ_DIR%\%FJ_PATTERN%") do set "%FJ_RETURN%=%%f"
 goto :eof
 
 :create_classpath

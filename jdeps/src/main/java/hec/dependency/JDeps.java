@@ -64,6 +64,8 @@ public class JDeps {
         command.add(classPath);
         command.addAll(List.of(jarPath));
 
+        System.err.println("jdeps command: " + String.join(" ", command));
+
         List<PackageDependency> dependencies = new ArrayList<>();
 
         List<String> lines = SystemUtility.runCommand(command);
