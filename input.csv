@@ -1,3 +1,7 @@
-Application,Dir,JarOfInterest,filter,classpath1,jars
-DssVue,C:\bin\HEC-DSSVue-4.0.9,hec-monolith-*.jar,hec-monolith,C:\bin\HEC-DSSVue-4.0.9\jar\*;C:\bin\HEC-DSSVue-4.0.9\jar\ext\* ,C:\bin\HEC-DSSVue-4.0.9\jar\dssgui-4.0.9.jar C:\bin\HEC-DSSVue-4.0.9\jar\ext\*.jar
-MetVue,,,,,
+Application,vars,JarOfInterest,filter,classpath1,jars
+DssVue,dir=C:\bin\HEC-DSSVue-4.0.9,hec-monolith-*.jar,hec-monolith,C:\bin\HEC-DSSVue-4.0.9\jar\*;C:\bin\HEC-DSSVue-4.0.9\jar\ext\* ,C:\bin\HEC-DSSVue-4.0.9\jar\dssgui-4.0.9.jar C:\bin\HEC-DSSVue-4.0.9\jar\ext\*.jar
+MetVue,"dir=C:\bin\HEC-MetVue-3.4.1\metvue\modules;
+MV_MODULES=C:\bin\HEC-MetVue-3.4.1\metvue\modules;
+MV_JAR={MV_MODULES}\ext\mil.army.usace.hec.metvue.MetVueJars;
+MV_GUI={MV_MODULES}\mil-army-usace-hec-metvue-MetVueGui.jar
+",hec-monolith*.jar,hec-monolith,{MV_JAR}\mil-army-usace-hec\*;{MV_JAR}\mil-army-usace-hec-map\hec-osmmap.jar;{MV_JAR}\mil-army-usace-hec-nf-framework\nf-framework-core.jar;{MV_JAR}\com-rma-paint\*;{MV_GUI};{MV_MODULES}\*,"{MV_GUI} {MV_MODULES}\*"""
