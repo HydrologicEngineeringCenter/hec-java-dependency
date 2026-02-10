@@ -1,0 +1,3 @@
+Application,Dir,JarOfInterest,filter,classpath1,jars
+DssVue,C:\bin\HEC-DSSVue-4.0.9,hec-monolith-*.jar,hec-monolith,C:\bin\HEC-DSSVue-4.0.9\jar\*;C:\bin\HEC-DSSVue-4.0.9\jar\ext\* ,C:\bin\HEC-DSSVue-4.0.9\jar\dssgui-4.0.9.jar C:\bin\HEC-DSSVue-4.0.9\jar\ext\*.jar
+MetVue,,,,,
