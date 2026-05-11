@@ -67,6 +67,56 @@ public class DependencyHunter {
         }
     }
 
+    /**
+     * Writes a CSV listing classes used by exactly one application.
+     * Columns: Application, ClassName, Jars, Count.
+     * Sorted by Application ascending, then Count descending.
+     */
+    public void saveUniqueByApp(String filename) {
+        List<String> columnNames = dataTable.columnNames();
+        int jarsIndex = columnNames.indexOf(JARS);
+        if (jarsIndex < 0 || jarsIndex >= columnNames.size() - 1) {
+            System.out.println("No application columns found; skipping " + filename);
+            return;
+        }
+        List<String> appCols = columnNames.subList(jarsIndex + 1, columnNames.size());
+
+        Table out = Table.create("unique-by-app");
+        out.addColumns(StringColumn.create("Application"));
+        out.addColumns(StringColumn.create(CLASSNAME));
+        out.addColumns(StringColumn.create(JARS));
+        out.addColumns(IntColumn.create("Count"));
+
+        StringColumn classNameCol = dataTable.stringColumn(CLASSNAME);
+        StringColumn jarsCol = dataTable.stringColumn(JARS);
+
+        for (int r = 0; r < dataTable.rowCount(); r++) {
+            String onlyApp = null;
+            int onlyCount = 0;
+            int nonzeroApps = 0;
+            for (String app : appCols) {
+                IntColumn c = dataTable.intColumn(app);
+                int v = c.isMissing(r) ? 0 : c.get(r);
+                if (v > 0) {
+                    nonzeroApps++;
+                    if (nonzeroApps > 1) break;
+                    onlyApp = app;
+                    onlyCount = v;
+                }
+            }
+            if (nonzeroApps == 1) {
+                Row nr = out.appendRow();
+                nr.setString("Application", onlyApp);
+                nr.setString(CLASSNAME, classNameCol.get(r));
+                nr.setString(JARS, jarsCol.get(r));
+                nr.setInt("Count", onlyCount);
+            }
+        }
+
+        out.sortOn("Application", "-Count").write().csv(filename);
+        System.out.println("Wrote " + out.rowCount() + " unique-by-app rows to " + filename);
+    }
+
     protected void addReferences(String classPath, String resultsColumn, String[] jarToAnalyze, String filter){
 
         if (!dataTable.columnNames().contains(resultsColumn)) {

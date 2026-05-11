@@ -14,14 +14,15 @@ Edit `go.bat` when updating application versions or adding new applications.
 
 | Application | Version |
 |-------------|---------|
-| HEC-DSSVue  | 4.0.9 |
+| HEC-DSSVue  | 4.0.12 |
 | HEC-MetVue  | 3.4.1 |
-| CWMS RTS    | 3.5.0 |
-| HEC-FIA     | 3.4.1 |
-| HEC-ResSim  | 4.0 |
-| OpenDCS     | 7.0.16-RC15 |
-| HEC-HMS     | 4.13 |
+| CWMS RTS    | 3.6.0.42-Beta |
+| HEC-FIA     | 3.4.2 (bundled in HEC-RTS 3.6.0.42-Beta) |
+| HEC-ResSim  | 4.1.0 |
+| OpenDCS     | main |
 | HEC-SSP     | 2.3.1-beta.1 |
+| HEC-HMS     | 4.14-beta-1 |
+| HEC-WAT     | 1.1.0.0 |
 
 ## Output
 

@@ -37,6 +37,7 @@ public class Main {
         Table inputTable = Table.read().csv(inputCsvPath);
 
         DependencyHunter hunter = null;
+        List<String> skipped = new ArrayList<>();
 
         for (Row row : inputTable) {
             String application = row.getString("Application").trim();
@@ -54,21 +55,25 @@ public class Main {
 
             // Skip incomplete rows
             if (application.isEmpty() || dir == null || dir.isEmpty() || jarOfInterest.isEmpty()) {
-                    System.out.println("Skipping incomplete row: " + application);
+                String name = application.isEmpty() ? "(unnamed)" : application;
+                skipped.add(name + " — incomplete row (missing Application, dir, or JarOfInterest)");
+                System.err.println("SKIP " + name + ": incomplete row");
                 continue;
             }
 
             // Resolve reference jar by searching dir for JarOfInterest pattern
             String refJar = findJar(dir, jarOfInterest);
             if (refJar == null) {
-                System.err.println("Could not find reference jar " + jarOfInterest + " in " + dir);
+                skipped.add(application + " — reference jar '" + jarOfInterest + "' not found in " + dir);
+                System.err.println("SKIP " + application + ": reference jar '" + jarOfInterest + "' not found in " + dir);
                 continue;
             }
 
             // Resolve jars to analyze (space-separated, may contain globs)
             String[] jars = resolveJars(jarsSpec);
             if (jars.length == 0) {
-                System.err.println("No jars to analyze for " + application);
+                skipped.add(application + " — no jars matched in: " + jarsSpec);
+                System.err.println("SKIP " + application + ": no jars matched in: " + jarsSpec);
                 continue;
             }
 
@@ -83,9 +88,18 @@ public class Main {
 
         if (hunter != null) {
             hunter.saveAsCsv();
+            hunter.saveUniqueByApp(uniqueByAppPath(outputCsvPath));
             System.out.println("Dependency analysis complete. Output saved to " + outputCsvPath);
         } else {
             System.out.println("No valid entries found in " + inputCsvPath);
+        }
+
+        if (!skipped.isEmpty()) {
+            System.out.println();
+            System.out.println("WARNING: " + skipped.size() + " row(s) skipped — these applications are MISSING from the output:");
+            for (String s : skipped) {
+                System.out.println("  - " + s);
+            }
         }
     }
 
@@ -136,6 +150,16 @@ public class Main {
                     .findFirst()
                     .orElse(null);
         }
+    }
+
+    /**
+     * Returns a sibling path with "-unique-by-app" inserted before the extension.
+     * e.g. monolith-study.csv -> monolith-study-unique-by-app.csv
+     */
+    private static String uniqueByAppPath(String outputCsvPath) {
+        int dot = outputCsvPath.lastIndexOf('.');
+        if (dot < 0) return outputCsvPath + "-unique-by-app";
+        return outputCsvPath.substring(0, dot) + "-unique-by-app" + outputCsvPath.substring(dot);
     }
 
     /**
