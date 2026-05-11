@@ -1,5 +1,6 @@
 @echo off
 cls
-call gradlew.bat run --args="C:\project\hec-java-dependency\input.csv c:\tmp\monolith-study.csv" --info 
-
-:: call gradlew.bat run --args="C:\project\hec-java-dependency\input.csv c:\tmp\monolith-study.csv" --info --debug-jvm
+set PROJECT_HOME=C:\project\hec-java-dependency
+call gradlew.bat run --args="%PROJECT_HOME%\input.csv %PROJECT_HOME%\monolith-study.csv" --info 
+    
+:: call gradlew.bat run --args="%PROJECT_HOME%\input.csv %PROJECT_HOME%\monolith-study.csv" --info --debug-jvm

@@ -41,6 +41,7 @@ public class DependencyHunter {
 
             var classNames = JarUtility.getClassNames(referenceJar);
             for(var c : classNames) {
+                 if (c.contains("$")) continue; // skip inner/anonymous classes
                  Row r = dataTable.appendRow();
                  r.setString(CLASSNAME, c);
                  r.setString(JARS, refJarName);
@@ -87,10 +88,11 @@ public class DependencyHunter {
 
             for (JDeps.PackageDependency dep : filtered) {
 
+                if (dep.dependencyItem().contains("$")) continue; // skip inner/anonymous classes
+
                 Selection selection = dataTable.stringColumn(CLASSNAME).isEqualTo(dep.dependencyItem());
 
                 if (selection.isEmpty()) {
-                    System.err.printf("Error: can't find %s, adding to list%n",dep.dependencyItem());
                     Row r =dataTable.appendRow();
                     r.setString(CLASSNAME,dep.dependencyItem());
                     r.setString(JARS, dep.location());
