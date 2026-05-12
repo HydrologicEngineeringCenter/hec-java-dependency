@@ -19,6 +19,7 @@ import ktarbet.utility.JarUtility;
 public class DependencyHunter {
 
     private static final String CLASSNAME = "ClassName";
+    private static final String SIZE = "Size";
     private static final String JARS = "Jars";
 
     private final String resultsFileName;
@@ -45,14 +46,17 @@ public class DependencyHunter {
         } else {
             dataTable = Table.create(refJarName);
             dataTable.addColumns(StringColumn.create(CLASSNAME));
+            dataTable.addColumns(IntColumn.create(SIZE));
             dataTable.addColumns(StringColumn.create(JARS));
 
-            var classNames = JarUtility.getClassNames(referenceJar);
-            for (var c : classNames) {
+            var classSizes = JarUtility.getClassSizes(referenceJar);
+            for (var entry : classSizes.entrySet()) {
+                String c = entry.getKey();
                 if (c.contains("$")) continue;
                 monolithClasses.add(c);
                 Row r = dataTable.appendRow();
                 r.setString(CLASSNAME, c);
+                r.setInt(SIZE, entry.getValue().intValue());
                 r.setString(JARS, refJarName);
             }
             System.out.println("Reference: " + refJarName + " — " + monolithClasses.size() + " classes");
