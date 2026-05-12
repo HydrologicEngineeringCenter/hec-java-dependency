@@ -12,105 +12,122 @@ import tech.tablesaw.api.Row;
 import tech.tablesaw.api.Table;
 
 /**
- * A program to analyze dependencies, and compare across different java
- * applications.
- * It uses the JDK tool 'jdeps' to mine dependency information.
- * https://docs.oracle.com/en/java/javase/11/tools/jdeps.html
+ * Analyzes which classes from a canonical hec-monolith jar are referenced by
+ * each HEC Java application.
  *
- * Reads application configurations from an input CSV file.
- * CSV columns: Application, vars, JarOfInterest, filter, classpath1, jars
- * vars contains semicolon-separated key=value pairs (e.g. dir=...; MV_MODULES=...).
- * 'dir' is required. Variables can reference earlier ones via {key} syntax.
- * Variable substitution is also applied to classpath1 and jars columns.
+ * Reference jar (the source of the canonical class list) is taken from the
+ * row where Application == "DssVue", which tracks the bleeding-edge monolith.
+ *
+ * Per-app, jdeps scans every jar in the row's `jars` spec; references are
+ * kept iff the dependency class name is in the canonical monolith set
+ * (version- and rename-agnostic).
+ *
+ * input.csv columns: Application, vars, JarOfInterest, classpath1, jars
+ *   - vars: semicolon-separated key=value pairs, supports {key} substitution.
+ *           'dir' is required.
+ *   - JarOfInterest: glob to find this app's bundled monolith jar (used for
+ *           classpath resolution; the DssVue row's value also defines the
+ *           global reference).
+ *   - classpath1: jdeps -cp value (supports dir\* wildcards).
+ *   - jars: space-separated jar specs to scan; supports * and ** globs.
  *
  * Usage: Main [input.csv] [output.csv]
  */
 public class Main {
 
+    private static final String DSSVUE = "DssVue";
+
     public static void main(String[] args) throws IOException {
         String inputCsvPath = args.length > 0 ? args[0] : "input.csv";
         String outputCsvPath = args.length > 1 ? args[1] : "output.csv";
 
-        // Delete existing output file to start fresh
         Files.deleteIfExists(Path.of(outputCsvPath));
 
         Table inputTable = Table.read().csv(inputCsvPath);
 
-        DependencyHunter hunter = null;
+        String referenceJar = findReferenceJar(inputTable);
+        if (referenceJar == null) {
+            System.err.println("FATAL: could not resolve reference jar from " + DSSVUE + " row");
+            System.exit(1);
+        }
+        System.out.println("Reference jar: " + referenceJar);
+
+        DependencyHunter hunter = new DependencyHunter(referenceJar, outputCsvPath);
         List<String> skipped = new ArrayList<>();
+        List<String> emptyApps = new ArrayList<>();
+
+        boolean hasExcludeColumn = inputTable.columnNames().contains("excludeJars");
 
         for (Row row : inputTable) {
             String application = row.getString("Application").trim();
             String varsRaw = row.getString("vars").trim();
-            String jarOfInterest = row.getString("JarOfInterest").trim();
-            String filter = row.getString("filter").trim();
             String classpath = row.getString("classpath1").trim();
             String jarsSpec = row.getString("jars").trim();
+            String excludeSpec = hasExcludeColumn ? row.getString("excludeJars").trim() : "";
 
-            // Parse vars and apply variable substitution
             Map<String, String> vars = parseVars(varsRaw);
             String dir = vars.get("dir");
             classpath = replaceVars(classpath, vars);
             jarsSpec = replaceVars(jarsSpec, vars);
+            excludeSpec = replaceVars(excludeSpec, vars);
 
-            // Skip incomplete rows
-            if (application.isEmpty() || dir == null || dir.isEmpty() || jarOfInterest.isEmpty()) {
+            if (application.isEmpty() || dir == null || dir.isEmpty()) {
                 String name = application.isEmpty() ? "(unnamed)" : application;
-                skipped.add(name + " — incomplete row (missing Application, dir, or JarOfInterest)");
+                skipped.add(name + " — incomplete row (missing Application or dir)");
                 System.err.println("SKIP " + name + ": incomplete row");
                 continue;
             }
 
-            // Resolve reference jar by searching dir for JarOfInterest pattern
-            String refJar = findJar(dir, jarOfInterest);
-            if (refJar == null) {
-                skipped.add(application + " — reference jar '" + jarOfInterest + "' not found in " + dir);
-                System.err.println("SKIP " + application + ": reference jar '" + jarOfInterest + "' not found in " + dir);
-                continue;
-            }
-
-            // Resolve jars to analyze (space-separated, may contain globs)
-            String[] jars = resolveJars(jarsSpec);
+            String[] allJars = resolveJars(jarsSpec);
+            String[] jars = applyExcludes(allJars, excludeSpec);
+            int dropped = allJars.length - jars.length;
             if (jars.length == 0) {
                 skipped.add(application + " — no jars matched in: " + jarsSpec);
                 System.err.println("SKIP " + application + ": no jars matched in: " + jarsSpec);
                 continue;
             }
 
-            // Create hunter on first valid row
-            if (hunter == null) {
-                hunter = new DependencyHunter(refJar, outputCsvPath);
-            }
-
-            System.out.println("Processing: " + application);
-            hunter.addReferences(classpath, application, jars, filter);
+            System.out.println("Processing: " + application + " (" + jars.length + " jars to scan"
+                    + (dropped > 0 ? ", " + dropped + " excluded" : "") + ")");
+            int kept = hunter.addReferences(classpath, application, jars);
+            System.out.println("  " + application + ": " + kept + " monolith references kept");
+            if (kept == 0) emptyApps.add(application);
         }
 
-        if (hunter != null) {
-            hunter.saveAsCsv();
-            hunter.saveUniqueByApp(uniqueByAppPath(outputCsvPath));
-            System.out.println("Dependency analysis complete. Output saved to " + outputCsvPath);
-        } else {
-            System.out.println("No valid entries found in " + inputCsvPath);
-        }
+        hunter.saveAsCsv();
+        hunter.saveUniqueByApp(uniqueByAppPath(outputCsvPath));
+        System.out.println("Dependency analysis complete. Output saved to " + outputCsvPath);
 
+        if (!emptyApps.isEmpty()) {
+            System.out.println();
+            System.out.println("WARNING: " + emptyApps.size() + " app(s) produced ZERO monolith references — likely misconfigured:");
+            for (String a : emptyApps) System.out.println("  - " + a);
+        }
         if (!skipped.isEmpty()) {
             System.out.println();
             System.out.println("WARNING: " + skipped.size() + " row(s) skipped — these applications are MISSING from the output:");
-            for (String s : skipped) {
-                System.out.println("  - " + s);
-            }
+            for (String s : skipped) System.out.println("  - " + s);
         }
     }
 
     /**
-     * Parses semicolon-separated key=value pairs from the vars string.
-     * Variables defined earlier are substituted into later values using {key} syntax.
+     * Resolves the canonical reference jar from the DssVue row.
      */
+    private static String findReferenceJar(Table inputTable) throws IOException {
+        for (Row row : inputTable) {
+            if (!DSSVUE.equalsIgnoreCase(row.getString("Application").trim())) continue;
+            Map<String, String> vars = parseVars(row.getString("vars").trim());
+            String dir = vars.get("dir");
+            String pattern = row.getString("JarOfInterest").trim();
+            if (dir == null || dir.isEmpty() || pattern.isEmpty()) return null;
+            return findJar(dir, pattern);
+        }
+        return null;
+    }
+
     private static Map<String, String> parseVars(String vars) {
         Map<String, String> map = new LinkedHashMap<>();
         if (vars.isEmpty()) return map;
-
         for (String entry : vars.split(";")) {
             entry = entry.trim();
             if (entry.isEmpty()) continue;
@@ -124,9 +141,6 @@ public class Main {
         return map;
     }
 
-    /**
-     * Replaces {key} placeholders in text with values from the vars map.
-     */
     private static String replaceVars(String text, Map<String, String> vars) {
         for (Map.Entry<String, String> e : vars.entrySet()) {
             text = text.replace("{" + e.getKey() + "}", e.getValue());
@@ -135,12 +149,11 @@ public class Main {
     }
 
     /**
-     * Searches recursively within dir for a file matching the glob pattern.
+     * Recursively searches dir for the first file whose name matches the glob.
      */
     private static String findJar(String dir, String pattern) throws IOException {
         Path dirPath = Path.of(dir);
         if (!Files.exists(dirPath)) return null;
-
         PathMatcher matcher = FileSystems.getDefault().getPathMatcher("glob:" + pattern);
         try (Stream<Path> walk = Files.walk(dirPath)) {
             return walk
@@ -152,10 +165,6 @@ public class Main {
         }
     }
 
-    /**
-     * Returns a sibling path with "-unique-by-app" inserted before the extension.
-     * e.g. monolith-study.csv -> monolith-study-unique-by-app.csv
-     */
     private static String uniqueByAppPath(String outputCsvPath) {
         int dot = outputCsvPath.lastIndexOf('.');
         if (dot < 0) return outputCsvPath + "-unique-by-app";
@@ -163,22 +172,55 @@ public class Main {
     }
 
     /**
-     * Splits space-separated jar specs and expands any glob patterns.
+     * Drops jars whose filename matches any glob in the per-app excludeJars
+     * spec (space-separated globs). Use this for orphaned bundled libraries
+     * an app ships as dead weight — e.g., ResSim ships dssgui-3.4.18.jar
+     * but never invokes it; DSSVue does NOT exclude dssgui-*.jar because
+     * dssgui is its own primary code.
+     */
+    private static String[] applyExcludes(String[] jars, String excludeSpec) {
+        if (excludeSpec == null || excludeSpec.isBlank()) return jars;
+        List<PathMatcher> excludes = new ArrayList<>();
+        for (String g : excludeSpec.split("\\s+")) {
+            if (g.isEmpty()) continue;
+            excludes.add(FileSystems.getDefault().getPathMatcher("glob:" + g));
+        }
+        if (excludes.isEmpty()) return jars;
+        List<String> kept = new ArrayList<>();
+        for (String j : jars) {
+            Path name = Path.of(j).getFileName();
+            boolean drop = excludes.stream().anyMatch(m -> m.matches(name));
+            if (!drop) kept.add(j);
+        }
+        return kept.toArray(new String[0]);
+    }
+
+    /**
+     * Splits space-separated jar specs and expands glob patterns.
+     * Supports:
+     *   - literal paths: c:\foo\bar.jar
+     *   - single-segment glob: c:\foo\*.jar
+     *   - recursive glob: c:\foo\**\*.jar  (or c:\foo\** for all files)
      */
     private static String[] resolveJars(String jarsSpec) throws IOException {
         if (jarsSpec.isEmpty()) return new String[0];
 
         List<String> resolved = new ArrayList<>();
         for (String part : jarsSpec.split("\\s+")) {
-            if (part.contains("*")) {
+            if (part.isEmpty()) continue;
+            if (part.contains("**")) {
+                expandRecursiveGlob(part, resolved);
+            } else if (part.contains("*")) {
                 int lastSep = Math.max(part.lastIndexOf('/'), part.lastIndexOf('\\'));
+                if (lastSep < 0) {
+                    resolved.add(part);
+                    continue;
+                }
                 Path parent = Path.of(part.substring(0, lastSep));
                 String filePattern = part.substring(lastSep + 1);
-                if (parent != null && Files.exists(parent)) {
+                if (Files.exists(parent)) {
                     try (DirectoryStream<Path> stream = Files.newDirectoryStream(parent, filePattern)) {
-                        for (Path p : stream) {
-                            resolved.add(p.toString());
-                        }
+                        for (Path p : stream) resolved.add(p.toString());
                     }
                 }
             } else {
@@ -186,5 +228,39 @@ public class Main {
             }
         }
         return resolved.toArray(new String[0]);
+    }
+
+    /**
+     * Expands a glob containing ** to all matching files.
+     * Splits the spec at the first ** segment: walks the prefix directory,
+     * then matches each file's name against the suffix pattern (filename only).
+     * Java's built-in **\/*.jar glob doesn't match top-level files, so we
+     * roll our own.
+     *
+     * Examples:
+     *   dir\**\*.jar         → walk dir, keep files matching *.jar
+     *   dir\**               → walk dir, keep all files
+     *   dir\sub\**\foo*.jar  → walk dir\sub, keep files matching foo*.jar
+     */
+    private static void expandRecursiveGlob(String spec, List<String> out) throws IOException {
+        String normalized = spec.replace('\\', '/');
+        int doubleStar = normalized.indexOf("**");
+        if (doubleStar < 0) return;
+
+        int prefixEnd = normalized.lastIndexOf('/', doubleStar);
+        Path root = Path.of(prefixEnd < 0 ? "." : normalized.substring(0, prefixEnd));
+        if (!Files.isDirectory(root)) return;
+
+        // Suffix is everything after the ** segment (and its trailing /); empty means "match anything"
+        String afterStars = normalized.substring(doubleStar + 2);
+        if (afterStars.startsWith("/")) afterStars = afterStars.substring(1);
+        String leafPattern = afterStars.isEmpty() ? "*" : afterStars;
+
+        PathMatcher leafMatcher = FileSystems.getDefault().getPathMatcher("glob:" + leafPattern);
+        try (Stream<Path> walk = Files.walk(root)) {
+            walk.filter(Files::isRegularFile)
+                .filter(p -> leafMatcher.matches(p.getFileName()))
+                .forEach(p -> out.add(p.toString()));
+        }
     }
 }

@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import tech.tablesaw.api.IntColumn;
 import tech.tablesaw.api.Row;
@@ -16,36 +18,44 @@ import ktarbet.utility.JarUtility;
 
 public class DependencyHunter {
 
-
     private static final String CLASSNAME = "ClassName";
     private static final String JARS = "Jars";
-    private String resultsFileName;
+
+    private final String resultsFileName;
+    private final Set<String> monolithClasses;
     Table dataTable;
+
     /**
-     * DependencyHunter looks at the referenceJar and finds incoming references
-     * @param referenceJar used to create list of classes to study
+     * Builds the canonical monolith class set from referenceJar. Every class in
+     * referenceJar (excluding inner/anonymous classes) becomes a row in the
+     * results table; per-application columns are added later via addReferences.
      */
     public DependencyHunter(String referenceJar, String resultsFile) throws IOException {
-
         this.resultsFileName = resultsFile;
         Path resultsPath = Paths.get(resultsFile);
+
+        String refJarName = Paths.get(referenceJar).getFileName().toString();
+        this.monolithClasses = new HashSet<>();
 
         if (Files.exists(resultsPath)) {
             System.out.println("Loading existing results from " + resultsFile);
             dataTable = Table.read().csv(resultsFile);
+            StringColumn names = dataTable.stringColumn(CLASSNAME);
+            for (int i = 0; i < names.size(); i++) monolithClasses.add(names.get(i));
         } else {
-            String refJarName = Paths.get(referenceJar).getFileName().toString();
             dataTable = Table.create(refJarName);
             dataTable.addColumns(StringColumn.create(CLASSNAME));
             dataTable.addColumns(StringColumn.create(JARS));
 
             var classNames = JarUtility.getClassNames(referenceJar);
-            for(var c : classNames) {
-                 if (c.contains("$")) continue; // skip inner/anonymous classes
-                 Row r = dataTable.appendRow();
-                 r.setString(CLASSNAME, c);
-                 r.setString(JARS, refJarName);
+            for (var c : classNames) {
+                if (c.contains("$")) continue;
+                monolithClasses.add(c);
+                Row r = dataTable.appendRow();
+                r.setString(CLASSNAME, c);
+                r.setString(JARS, refJarName);
             }
+            System.out.println("Reference: " + refJarName + " — " + monolithClasses.size() + " classes");
         }
     }
 
@@ -69,8 +79,6 @@ public class DependencyHunter {
 
     /**
      * Writes a CSV listing classes used by exactly one application.
-     * Columns: Application, ClassName, Jars, Count.
-     * Sorted by Application ascending, then Count descending.
      */
     public void saveUniqueByApp(String filename) {
         List<String> columnNames = dataTable.columnNames();
@@ -117,52 +125,59 @@ public class DependencyHunter {
         System.out.println("Wrote " + out.rowCount() + " unique-by-app rows to " + filename);
     }
 
-    protected void addReferences(String classPath, String resultsColumn, String[] jarToAnalyze, String filter){
+    /**
+     * Strips $InnerClass suffix from a fully-qualified class name so it can
+     * be compared against the monolith class set (which holds outer-class
+     * names only — inner classes were filtered when the set was built).
+     */
+    private static String stripInner(String fqn) {
+        int i = fqn.indexOf('$');
+        return i < 0 ? fqn : fqn.substring(0, i);
+    }
 
+    /**
+     * Runs jdeps for one application and increments per-class hit counts.
+     * Filtering is by classname membership in the canonical monolith set —
+     * version- and rename-agnostic. Returns # of references kept (for diagnostics).
+     */
+    protected int addReferences(String classPath, String resultsColumn, String[] jarToAnalyze) {
         if (!dataTable.columnNames().contains(resultsColumn)) {
             dataTable.addColumns(IntColumn.create(resultsColumn, new int[dataTable.rowCount()]));
         }
 
+        int kept = 0;
         try {
             JDeps jdepsAnalyzer = new JDeps(classPath, jarToAnalyze);
             List<JDeps.PackageDependency> dependencies = jdepsAnalyzer.run();
 
             if (dependencies.isEmpty()) {
-                System.out.println("No package dependencies were found.");
-                return;
+                System.out.println("  [WARN] jdeps returned no dependencies for " + resultsColumn);
+                return 0;
             }
 
-            List<JDeps.PackageDependency> filtered = dependencies.stream()
-                    .filter(d -> filter.isEmpty() || d.location().contains(filter))
-                    .toList();
+            IntColumn col = dataTable.intColumn(resultsColumn);
+            for (JDeps.PackageDependency dep : dependencies) {
+                String depClass = dep.dependencyItem();
+                if (depClass.contains("$")) continue;
+                if (!monolithClasses.contains(depClass)) continue;
+                // Skip monolith-internal references: if the calling class is
+                // itself a monolith class (in the canonical jar, in a bundled
+                // older monolith, or in a precursor like dssgui that was
+                // absorbed), this is monolith-to-monolith wiring, not app usage.
+                String callerClass = stripInner(dep.dependentItem());
+                if (monolithClasses.contains(callerClass)) continue;
 
-            for (JDeps.PackageDependency dep : filtered) {
+                Selection selection = dataTable.stringColumn(CLASSNAME).isEqualTo(depClass);
+                if (selection.isEmpty()) continue; // shouldn't happen; set is the table's row keys
 
-                if (dep.dependencyItem().contains("$")) continue; // skip inner/anonymous classes
-
-                Selection selection = dataTable.stringColumn(CLASSNAME).isEqualTo(dep.dependencyItem());
-
-                if (selection.isEmpty()) {
-                    Row r =dataTable.appendRow();
-                    r.setString(CLASSNAME,dep.dependencyItem());
-                    r.setString(JARS, dep.location());
-                    r.setInt(resultsColumn, 1);
-                }
-                else{
-                    int rowIndex = selection.get(0);
-                    IntColumn c = dataTable.intColumn(resultsColumn);
-                    int currentVal = c.isMissing(rowIndex) ? 0 : c.get(rowIndex);
-                    c.set(rowIndex,currentVal+1);
-                }
-
+                int rowIndex = selection.get(0);
+                int currentVal = col.isMissing(rowIndex) ? 0 : col.get(rowIndex);
+                col.set(rowIndex, currentVal + 1);
+                kept++;
             }
-
         } catch (IOException e) {
-            System.err.println("\n[ERROR] An I/O error occurred while running jdeps: " + e.getMessage());
-            System.err.println("Please ensure 'jdeps' is installed and available in your system's PATH.");
-        } catch (InterruptedException e) {
-            System.err.println("\n[ERROR] The dependency analysis process was interrupted.");
-            Thread.currentThread().interrupt(); // Restore the interrupted status
+            System.err.println("\n[ERROR] I/O error running jdeps for " + resultsColumn + ": " + e.getMessage());
         }
+        return kept;
     }
 }
