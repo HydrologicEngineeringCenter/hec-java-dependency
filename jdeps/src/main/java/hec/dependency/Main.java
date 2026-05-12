@@ -172,24 +172,40 @@ public class Main {
     }
 
     /**
-     * Drops jars whose filename matches any glob in the per-app excludeJars
-     * spec (space-separated globs). Use this for orphaned bundled libraries
-     * an app ships as dead weight — e.g., ResSim ships dssgui-3.4.18.jar
-     * but never invokes it; DSSVue does NOT exclude dssgui-*.jar because
-     * dssgui is its own primary code.
+     * Drops jars matching any token in the per-app excludeJars spec
+     * (space-separated). Two flavors of token:
+     *   - filename glob (no path separator): e.g. dssgui*.jar — matched
+     *     against the jar's filename only. Use for orphaned bundled
+     *     libraries an app ships as dead weight (ResSim ships dssgui-*.jar
+     *     but never invokes it; DSSVue does NOT exclude dssgui-*.jar
+     *     because dssgui is its own primary code).
+     *   - directory prefix (contains \ or /): e.g. C:\bin\...\jar\sys\ —
+     *     drops every jar whose full path lives under that directory.
+     *     Case-insensitive; trailing slash optional.
      */
     private static String[] applyExcludes(String[] jars, String excludeSpec) {
         if (excludeSpec == null || excludeSpec.isBlank()) return jars;
-        List<PathMatcher> excludes = new ArrayList<>();
+        List<PathMatcher> filenameExcludes = new ArrayList<>();
+        List<String> dirExcludes = new ArrayList<>();
         for (String g : excludeSpec.split("\\s+")) {
             if (g.isEmpty()) continue;
-            excludes.add(FileSystems.getDefault().getPathMatcher("glob:" + g));
+            if (g.indexOf('\\') >= 0 || g.indexOf('/') >= 0) {
+                String norm = g.replace('\\', '/').toLowerCase();
+                if (!norm.endsWith("/")) norm = norm + "/";
+                dirExcludes.add(norm);
+            } else {
+                filenameExcludes.add(FileSystems.getDefault().getPathMatcher("glob:" + g));
+            }
         }
-        if (excludes.isEmpty()) return jars;
+        if (filenameExcludes.isEmpty() && dirExcludes.isEmpty()) return jars;
         List<String> kept = new ArrayList<>();
         for (String j : jars) {
-            Path name = Path.of(j).getFileName();
-            boolean drop = excludes.stream().anyMatch(m -> m.matches(name));
+            String jNorm = j.replace('\\', '/').toLowerCase();
+            boolean drop = dirExcludes.stream().anyMatch(jNorm::startsWith);
+            if (!drop) {
+                Path name = Path.of(j).getFileName();
+                drop = filenameExcludes.stream().anyMatch(m -> m.matches(name));
+            }
             if (!drop) kept.add(j);
         }
         return kept.toArray(new String[0]);

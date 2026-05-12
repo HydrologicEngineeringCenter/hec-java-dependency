@@ -9,10 +9,10 @@ RTS,"dir=C:\bin\HEC-RTS-3.6.0.42-Beta\shared;
 VER=3.6.0.42-Beta;
 CWMS=C:\bin\HEC-RTS-{VER};
 CWMS_SHARED={CWMS}\shared\jar;
-",hec-monolith-*.jar,{CWMS_SHARED}\*;{CWMS_SHARED}\sys\*;{CWMS}\HEC-RTS\jar\ext\*;{CWMS}\HEC-HMS\lib\hms-command-1.1.jar,{CWMS_SHARED}\**\*.jar,dssgui*.jar
-FIA,dir=C:\bin\HEC-RTS-3.6.0.42-Beta\HEC-FIA\jar;,hec-monolith-*.jar,{dir}\*;{dir}\system\*,{dir}\**\*.jar,dssgui*.jar
-ResSim,dir=C:\bin\HEC-ResSim-4.1.0\jar;,hec-monolith-*.jar,{dir}\*;{dir}\ext\*;{dir}\sys\*,{dir}\**\*.jar,dssgui*.jar
+",hec-monolith-*.jar,{CWMS_SHARED}\*;{CWMS_SHARED}\sys\*;{CWMS}\HEC-RTS\jar\ext\*;{CWMS}\HEC-HMS\lib\hms-command-1.1.jar,{CWMS_SHARED}\**\*.jar,dssgui*.jar {CWMS_SHARED}\sys\ {CWMS_SHARED}\modules\
+FIA,dir=C:\bin\HEC-RTS-3.6.0.42-Beta\HEC-FIA\jar;,hec-monolith-*.jar,{dir}\*;{dir}\system\*,{dir}\**\*.jar,dssgui*.jar {dir}\system\
+ResSim,dir=C:\bin\HEC-ResSim-4.1.0\jar;,hec-monolith-*.jar,{dir}\*;{dir}\ext\*;{dir}\sys\*,{dir}\**\*.jar,dssgui*.jar {dir}\sys\
 OpenDCS,dir=c:\bin\opendcs.main,hec-monolith-*.jar,{dir}\dep\*;{dir}\bin\*,{dir}\**\*.jar,
 SSP,dir=c:\bin\HEC-SSP-2.3.1-beta.1,hec-monolith-*.jar,{dir}\lib\*,{dir}\lib\**\*.jar,dssgui*.jar
 HMS,dir=C:\bin\HEC-HMS-4.14-beta-1,hec-monolith-*.jar,{dir}\lib\*;{dir}\hms.jar,{dir}\**\*.jar,
-WAT,dir=C:\bin\WAT-1.1.0.0\HEC-WAT,Hec-lib-*.jar,{dir}\jar\*,{dir}\jar\**\*.jar,
+WAT,dir=C:\bin\WAT-1.1.0.0\HEC-WAT,Hec-lib-*.jar,{dir}\jar\*,{dir}\jar\**\*.jar,{dir}\jar\sys\
