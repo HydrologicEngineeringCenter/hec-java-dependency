@@ -50,8 +50,6 @@ public class TextSearchUtility {
 
     private static final long MAX_FILE_SIZE_BYTES = 5_000_000L;
 
-    private static final Pattern PACKAGE_DECL = Pattern.compile("(?m)^\\s*package\\s+([\\w.]+)\\s*;");
-
     /** A search hit: the file it was found in, and how many times in that file. */
     public record Hit(Path file, int count) {}
 
@@ -73,7 +71,7 @@ public class TextSearchUtility {
 
         Map<String, List<String>> bySimpleName = new HashMap<>();
         for (String fqcn : classNames) {
-            bySimpleName.computeIfAbsent(simpleName(fqcn), k -> new ArrayList<>()).add(fqcn);
+            bySimpleName.computeIfAbsent(JavaFile.simpleNameOf(fqcn), k -> new ArrayList<>()).add(fqcn);
         }
 
         StringBuilder regex = new StringBuilder("\\b(");
@@ -113,10 +111,15 @@ public class TextSearchUtility {
                 }
                 if (simpleNameHits.isEmpty()) return FileVisitResult.CONTINUE;
 
-                String filePackage = extractPackage(content);
+                // Package-aware resolution only applies to Java syntax; other
+                // languages (.cs, .py, ...) fall back to a plain fully-qualified
+                // substring check, same as the "or content.contains(fqcn)" arm
+                // JavaFile itself uses.
+                JavaFile javaFile = isJavaSource(file) ? new JavaFile(file, content) : null;
                 for (var e : simpleNameHits.entrySet()) {
                     for (String fqcn : bySimpleName.get(e.getKey())) {
-                        if (isQualified(fqcn, filePackage, content)) {
+                        boolean qualified = javaFile != null ? javaFile.canResolve(fqcn) : content.contains(fqcn);
+                        if (qualified) {
                             results.get(fqcn).add(new Hit(file, e.getValue()));
                         }
                     }
@@ -126,30 +129,6 @@ public class TextSearchUtility {
         });
 
         return results;
-    }
-
-    /**
-     * A bare simple-name hit only counts for {@code fqcn} if the file could
-     * plausibly resolve that name to it: same package (no import needed), or
-     * the fully-qualified name appears in the file (import or inline qualified use).
-     */
-    private static boolean isQualified(String fqcn, String filePackage, String content) {
-        return packageName(fqcn).equals(filePackage) || content.contains(fqcn);
-    }
-
-    private static String extractPackage(String content) {
-        Matcher m = PACKAGE_DECL.matcher(content);
-        return m.find() ? m.group(1) : "";
-    }
-
-    private static String packageName(String fqcn) {
-        int i = fqcn.lastIndexOf('.');
-        return i < 0 ? "" : fqcn.substring(0, i);
-    }
-
-    private static String simpleName(String fqcn) {
-        int i = fqcn.lastIndexOf('.');
-        return i < 0 ? fqcn : fqcn.substring(i + 1);
     }
 
     /** Matches src/test/resources-style dirs — test fixtures, not source. */
@@ -164,9 +143,17 @@ public class TextSearchUtility {
     }
 
     private static boolean isProbablyText(Path file) {
+        String ext = extensionOf(file);
+        return ext == null || !BINARY_EXTENSIONS.contains(ext);
+    }
+
+    private static boolean isJavaSource(Path file) {
+        return "java".equals(extensionOf(file));
+    }
+
+    private static String extensionOf(Path file) {
         String name = file.getFileName().toString();
         int dot = name.lastIndexOf('.');
-        if (dot < 0) return true;
-        return !BINARY_EXTENSIONS.contains(name.substring(dot + 1).toLowerCase());
+        return dot < 0 ? null : name.substring(dot + 1).toLowerCase();
     }
 }
