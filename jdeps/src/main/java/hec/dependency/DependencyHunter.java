@@ -4,8 +4,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import tech.tablesaw.api.IntColumn;
@@ -15,6 +18,7 @@ import tech.tablesaw.api.Table;
 import tech.tablesaw.selection.Selection;
 
 import ktarbet.utility.JarUtility;
+import ktarbet.utility.TextSearchUtility;
 
 public class DependencyHunter {
 
@@ -82,9 +86,20 @@ public class DependencyHunter {
     }
 
     /**
-     * Writes a CSV listing classes used by exactly one application.
+     * Writes a CSV listing classes used by exactly one application, plus a
+     * 'text-search' sanity-check column: package-aware source-tree hits for
+     * the class outside both the owning app's SourceCode dir(s) and the
+     * excluded dirs (matches there are expected and not counted as off-target —
+     * e.g. the monolith's own source repo, where every class is naturally
+     * defined, and the legacy shared-dev repo).
+     *
+     * @param filename          output CSV path
+     * @param appSourceDirs     Application name -> its SourceCode dir(s), from input.csv
+     * @param codeStudyRoot     root to grep (e.g. C:\project\code-study); skipped if null/missing
+     * @param excludedDirNames  directory names whose hits don't count as off-target (e.g. "hecjavadev", "hec-monolith")
      */
-    public void saveUniqueByApp(String filename) {
+    public void saveUniqueByApp(String filename, Map<String, List<Path>> appSourceDirs,
+                                 Path codeStudyRoot, Set<String> excludedDirNames) {
         List<String> columnNames = dataTable.columnNames();
         int jarsIndex = columnNames.indexOf(JARS);
         if (jarsIndex < 0 || jarsIndex >= columnNames.size() - 1) {
@@ -93,14 +108,12 @@ public class DependencyHunter {
         }
         List<String> appCols = columnNames.subList(jarsIndex + 1, columnNames.size());
 
-        Table out = Table.create("unique-by-app");
-        out.addColumns(StringColumn.create("Application"));
-        out.addColumns(StringColumn.create(CLASSNAME));
-        out.addColumns(StringColumn.create(JARS));
-        out.addColumns(IntColumn.create("Count"));
-
         StringColumn classNameCol = dataTable.stringColumn(CLASSNAME);
         StringColumn jarsCol = dataTable.stringColumn(JARS);
+
+        record Candidate(String app, String className, String jars, int count) {}
+        List<Candidate> candidates = new ArrayList<>();
+        Set<String> classNames = new HashSet<>();
 
         for (int r = 0; r < dataTable.rowCount(); r++) {
             String onlyApp = null;
@@ -117,16 +130,66 @@ public class DependencyHunter {
                 }
             }
             if (nonzeroApps == 1) {
-                Row nr = out.appendRow();
-                nr.setString("Application", onlyApp);
-                nr.setString(CLASSNAME, classNameCol.get(r));
-                nr.setString(JARS, jarsCol.get(r));
-                nr.setInt("Count", onlyCount);
+                String className = classNameCol.get(r);
+                candidates.add(new Candidate(onlyApp, className, jarsCol.get(r), onlyCount));
+                classNames.add(className);
             }
+        }
+
+        Map<String, List<TextSearchUtility.Hit>> hits;
+        try {
+            hits = TextSearchUtility.search(codeStudyRoot, classNames);
+        } catch (IOException e) {
+            System.out.println("[WARN] text-search scan of " + codeStudyRoot + " failed: " + e.getMessage());
+            hits = Map.of();
+        }
+
+        Table out = Table.create("unique-by-app");
+        out.addColumns(StringColumn.create("Application"));
+        out.addColumns(StringColumn.create(CLASSNAME));
+        out.addColumns(StringColumn.create(JARS));
+        out.addColumns(IntColumn.create("Count"));
+        out.addColumns(IntColumn.create("text-search"));
+
+        for (Candidate cand : candidates) {
+            List<TextSearchUtility.Hit> classHits = hits.getOrDefault(cand.className(), List.of());
+            int offTarget = countOffTarget(classHits, appSourceDirs.get(cand.app()), excludedDirNames);
+
+            Row nr = out.appendRow();
+            nr.setString("Application", cand.app());
+            nr.setString(CLASSNAME, cand.className());
+            nr.setString(JARS, cand.jars());
+            nr.setInt("Count", cand.count());
+            nr.setInt("text-search", offTarget);
         }
 
         out.sortOn("Application", "-Count").write().csv(filename);
         System.out.println("Wrote " + out.rowCount() + " unique-by-app rows to " + filename);
+    }
+
+    /**
+     * Sums hit counts that fall outside both the app's own SourceCode dir(s)
+     * and the excluded dirs — i.e. hits that don't have an obvious explanation.
+     */
+    private static int countOffTarget(List<TextSearchUtility.Hit> classHits, List<Path> ownSourceDirs,
+                                       Set<String> excludedDirNames) {
+        int total = 0;
+        for (TextSearchUtility.Hit hit : classHits) {
+            Path file = hit.file();
+            if (ownSourceDirs != null && ownSourceDirs.stream().anyMatch(file::startsWith)) continue;
+            if (excludedDirNames != null && containsDirNamed(file, excludedDirNames)) continue;
+            total += hit.count();
+        }
+        return total;
+    }
+
+    private static boolean containsDirNamed(Path file, Set<String> dirNames) {
+        for (Path segment : file) {
+            for (String dirName : dirNames) {
+                if (segment.toString().equalsIgnoreCase(dirName)) return true;
+            }
+        }
+        return false;
     }
 
     /**

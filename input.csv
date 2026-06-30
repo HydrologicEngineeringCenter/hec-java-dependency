@@ -1,18 +1,18 @@
-Application,vars,JarOfInterest,classpath1,jars,excludeJars
-DssVue,dir=C:\bin\HEC-DSSVue-4.0.12,hec-monolith-*.jar,{dir}\jar\*;{dir}\jar\ext\*,{dir}\jar\**\*.jar,
+Application,vars,JarOfInterest,classpath1,jars,excludeJars,SourceCode
+DssVue,dir=C:\bin\HEC-DSSVue-4,hec-monolith-*.jar,{dir}\jar\*;{dir}\jar\ext\*,{dir}\jar\**\*.jar,,C:\project\code-study\hec-dssvue
 MetVue,"dir=C:\bin\HEC-MetVue_v350_Portable\metvue\modules;
 MV_MODULES=C:\bin\HEC-MetVue_v350_Portable\metvue\modules;
 MV_JAR={MV_MODULES}\ext\mil.army.usace.hec.metvue.MetVueJars;
 MV_GUI={MV_MODULES}\mil-army-usace-hec-metvue-MetVueGui.jar
-",hec-monolith*.jar,{MV_JAR}\mil-army-usace-hec\*;{MV_JAR}\mil-army-usace-hec-map\*;{MV_JAR}\mil-army-usace-hec-nf-framework\*;{MV_JAR}\com-rma-paint\*;{MV_GUI};{MV_MODULES}\*,{MV_MODULES}\**\*.jar,dssgui*.jar
+",hec-monolith*.jar,{MV_JAR}\mil-army-usace-hec\*;{MV_JAR}\mil-army-usace-hec-map\*;{MV_JAR}\mil-army-usace-hec-nf-framework\*;{MV_JAR}\com-rma-paint\*;{MV_GUI};{MV_MODULES}\*,{MV_MODULES}\**\*.jar,dssgui*.jar,C:\project\code-study\hec-metvue
 RTS,"dir=C:\bin\HEC-RTS-3.6.0-RC01\shared;
 VER=3.6.0-RC01;
 CWMS=C:\bin\HEC-RTS-{VER};
 CWMS_SHARED={CWMS}\shared\jar;
-",hec-monolith-*.jar,{CWMS_SHARED}\*;{CWMS_SHARED}\sys\*;{CWMS}\HEC-RTS\jar\ext\*;{CWMS}\HEC-HMS\lib\hms-command-1.1.jar,{CWMS_SHARED}\**\*.jar,dssgui*.jar {CWMS_SHARED}\sys\ {CWMS_SHARED}\modules\
-FIA,dir=C:\bin\HEC-RTS-3.6.0-RC01\HEC-FIA\jar;,hec-monolith-*.jar,{dir}\*;{dir}\system\*,{dir}\**\*.jar,dssgui*.jar {dir}\system\
-ResSim,dir=C:\bin\HEC-ResSim-4.1.0\jar;,hec-monolith-*.jar,{dir}\*;{dir}\ext\*;{dir}\sys\*,{dir}\**\*.jar,dssgui*.jar {dir}\sys\
-OpenDCS,dir=c:\bin\opendcs.main,hec-monolith-*.jar,{dir}\dep\*;{dir}\bin\*,{dir}\**\*.jar,
-SSP,dir=c:\bin\HEC-SSP-2.3.1-beta.1,hec-monolith-*.jar,{dir}\lib\*,{dir}\lib\**\*.jar,dssgui*.jar
-HMS,dir=C:\bin\HEC-HMS-4.14-beta-1,hec-monolith-*.jar,{dir}\lib\*;{dir}\hms.jar,{dir}\**\*.jar,
-WAT,dir=C:\bin\WAT-1.1.0.0\HEC-WAT,Hec-lib-*.jar,{dir}\jar\*,{dir}\jar\**\*.jar,{dir}\jar\sys\
+",hec-monolith-*.jar,{CWMS_SHARED}\*;{CWMS_SHARED}\sys\*;{CWMS}\HEC-RTS\jar\ext\*;{CWMS}\HEC-HMS\lib\hms-command-1.1.jar,{CWMS_SHARED}\**\*.jar,dssgui*.jar {CWMS_SHARED}\sys\ {CWMS_SHARED}\modules\,C:\project\code-study\hec-rts
+FIA,dir=C:\bin\HEC-RTS-3.6.0-RC01\HEC-FIA\jar;,hec-monolith-*.jar,{dir}\*;{dir}\system\*,{dir}\**\*.jar,dssgui*.jar {dir}\system\,C:\project\code-study\hec-fia
+ResSim,dir=C:\bin\HEC-ResSim-4.1.0\jar;,hec-monolith-*.jar,{dir}\*;{dir}\ext\*;{dir}\sys\*,{dir}\**\*.jar,dssgui*.jar {dir}\sys\,C:\project\code-study\hec-ressim
+OpenDCS,dir=c:\bin\opendcs.main,hec-monolith-*.jar,{dir}\dep\*;{dir}\bin\*,{dir}\**\*.jar,,C:\project\code-study\opendcs
+SSP,dir=c:\bin\HEC-SSP-2.3.1-beta.1,hec-monolith-*.jar,{dir}\lib\*,{dir}\lib\**\*.jar,dssgui*.jar,C:\project\code-study\hec-ssp
+HMS,dir=C:\bin\HEC-HMS-4.14-beta-1,hec-monolith-*.jar,{dir}\lib\*;{dir}\hms.jar,{dir}\**\*.jar,,C:\project\code-study\hec-hms
+WAT,dir=C:\bin\WAT-1.1.0.0\HEC-WAT,Hec-lib-*.jar,{dir}\jar\*,{dir}\jar\**\*.jar,{dir}\jar\sys\,C:\project\code-study\wat;C:\project\code-study\WAT-Plugins\WAT-Plugin-HydrologicSampling

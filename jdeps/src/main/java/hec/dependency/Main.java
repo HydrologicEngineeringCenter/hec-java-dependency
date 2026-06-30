@@ -3,9 +3,12 @@ package hec.dependency;
 import java.io.IOException;
 import java.nio.file.*;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import tech.tablesaw.api.Row;
@@ -37,6 +40,15 @@ public class Main {
 
     private static final String DSSVUE = "DssVue";
 
+    /** Root to grep for the unique-by-app 'text-search' sanity check. */
+    private static final String CODE_STUDY_ROOT = "C:\\project\\code-study";
+    /**
+     * Directory names whose hits are expected and not counted as off-target:
+     * the monolith's own source repo (every class is naturally defined there)
+     * and the legacy shared-dev repo.
+     */
+    private static final Set<String> EXCLUDED_DIR_NAMES = Set.of("hecjavadev", "hec-monolith");
+
     public static void main(String[] args) throws IOException {
         String inputCsvPath = args.length > 0 ? args[0] : "input.csv";
         String outputCsvPath = args.length > 1 ? args[1] : "output.csv";
@@ -55,8 +67,10 @@ public class Main {
         DependencyHunter hunter = new DependencyHunter(referenceJar, outputCsvPath);
         List<String> skipped = new ArrayList<>();
         List<String> emptyApps = new ArrayList<>();
+        Map<String, List<Path>> appSourceDirs = new LinkedHashMap<>();
 
         boolean hasExcludeColumn = inputTable.columnNames().contains("excludeJars");
+        boolean hasSourceCodeColumn = inputTable.columnNames().contains("SourceCode");
 
         for (Row row : inputTable) {
             String application = row.getString("Application").trim();
@@ -64,12 +78,17 @@ public class Main {
             String classpath = row.getString("classpath1").trim();
             String jarsSpec = row.getString("jars").trim();
             String excludeSpec = hasExcludeColumn ? row.getString("excludeJars").trim() : "";
+            String sourceCodeSpec = hasSourceCodeColumn ? row.getString("SourceCode").trim() : "";
 
             Map<String, String> vars = parseVars(varsRaw);
             String dir = vars.get("dir");
             classpath = replaceVars(classpath, vars);
             jarsSpec = replaceVars(jarsSpec, vars);
             excludeSpec = replaceVars(excludeSpec, vars);
+
+            if (!application.isEmpty() && !sourceCodeSpec.isEmpty()) {
+                appSourceDirs.put(application, parseSourceDirs(sourceCodeSpec));
+            }
 
             if (application.isEmpty() || dir == null || dir.isEmpty()) {
                 String name = application.isEmpty() ? "(unnamed)" : application;
@@ -95,7 +114,8 @@ public class Main {
         }
 
         hunter.saveAsCsv();
-        hunter.saveUniqueByApp(uniqueByAppPath(outputCsvPath));
+        hunter.saveUniqueByApp(uniqueByAppPath(outputCsvPath), appSourceDirs,
+                Path.of(CODE_STUDY_ROOT), EXCLUDED_DIR_NAMES);
         System.out.println("Dependency analysis complete. Output saved to " + outputCsvPath);
 
         if (!emptyApps.isEmpty()) {
@@ -163,6 +183,15 @@ public class Main {
                     .findFirst()
                     .orElse(null);
         }
+    }
+
+    /** Splits the SourceCode column (semicolon-separated dirs) into Paths. */
+    private static List<Path> parseSourceDirs(String sourceCodeSpec) {
+        return Arrays.stream(sourceCodeSpec.split(";"))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(Path::of)
+                .collect(Collectors.toList());
     }
 
     private static String uniqueByAppPath(String outputCsvPath) {
